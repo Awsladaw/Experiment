@@ -16,7 +16,7 @@ fn main() -> io::Result<()> {
     assert!(!apps.is_empty(), "No user applications found");
 
     let mut asm = format!(
-        ".section .data\n.balign 8\n.global _num_app\n_num_app:\n.quad {}\n",
+        ".section .data.apps\n.balign 8\n.global _num_app\n_num_app:\n.quad {}\n",
         apps.len()
     );
 

@@ -25,6 +25,7 @@ SECTIONS
     erodata = .;
     sdata = .;
     .data : {
+        KEEP(*(.data.apps))
         *(.data .data.*)
         *(.sdata .sdata.*)
     }
