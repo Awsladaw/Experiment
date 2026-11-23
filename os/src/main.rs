@@ -5,6 +5,7 @@
 mod console;
 mod lang_items;
 mod sbi;
+mod batch;
 
 use core::arch::global_asm;
 
@@ -38,6 +39,7 @@ fn clear_bss() {
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_main() -> ! {
     clear_bss();
+    batch::init();
 
     println!("Hello, world!");
     println!(
