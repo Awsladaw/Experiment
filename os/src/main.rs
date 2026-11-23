@@ -42,35 +42,7 @@ pub extern "C" fn rust_main() -> ! {
     clear_bss();
     trap::init();
     batch::init();
-
-    println!("Hello, world!");
-    println!(
-        ".text [{:#x}, {:#x})",
-        stext as *const () as usize,
-        etext as *const () as usize
-    );
-    println!(
-        ".rodata [{:#x}, {:#x})",
-        srodata as *const () as usize,
-        erodata as *const () as usize
-    );
-    println!(
-        ".data [{:#x}, {:#x})",
-        sdata as *const () as usize,
-        edata as *const () as usize
-    );
-    println!(
-        "boot_stack [{:#x}, {:#x})",
-        boot_stack as *const () as usize,
-        boot_stack_top as *const () as usize
-    );
-    println!(
-        ".bss [{:#x}, {:#x})",
-        core::ptr::addr_of_mut!(sbss) as usize,
-        core::ptr::addr_of_mut!(ebss) as usize
-    );
-    println!("Hello, world!");
-    panic!("Shutdown machine!");
+    batch::run_next_app();
 }
 
 global_asm!(include_str!(concat!(env!("OUT_DIR"), "/link_app.S")));
