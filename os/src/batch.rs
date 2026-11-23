@@ -28,4 +28,27 @@ pub fn init() {
         asm!("fence.i");
     }
     println!("[kernel] Loaded app_0 at {:#x}, {} bytes", APP_BASE, size);
+    let context = prepare_context(APP_BASE);
+    println!("[kernel] Initial trap context at {:#x}", context as usize);
+}
+
+use crate::trap::TrapContext;
+
+const STACK_SIZE: usize = 4096 * 2;
+
+#[repr(C, align(4096))]
+struct Stack([u8; STACK_SIZE]);
+
+static mut KERNEL_STACK: Stack = Stack([0; STACK_SIZE]);
+static mut USER_STACK: Stack = Stack([0; STACK_SIZE]);
+
+fn prepare_context(entry: usize) -> *mut TrapContext {
+    let user_top = (&raw mut USER_STACK as usize) + STACK_SIZE;
+    let kernel_top = (&raw mut KERNEL_STACK as usize) + STACK_SIZE;
+    let context = (kernel_top - core::mem::size_of::<TrapContext>()) as *mut TrapContext;
+
+    unsafe {
+        context.write(TrapContext::app_init_context(entry, user_top));
+    }
+    context
 }

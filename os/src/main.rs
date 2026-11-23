@@ -6,6 +6,7 @@ mod console;
 mod lang_items;
 mod sbi;
 mod batch;
+mod trap;
 
 use core::arch::global_asm;
 
