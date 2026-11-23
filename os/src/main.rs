@@ -40,6 +40,7 @@ fn clear_bss() {
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_main() -> ! {
     clear_bss();
+    trap::init();
     batch::init();
 
     println!("Hello, world!");
