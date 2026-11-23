@@ -68,3 +68,5 @@ pub extern "C" fn rust_main() -> ! {
     println!("Hello, world!");
     panic!("Shutdown machine!");
 }
+
+global_asm!(include_str!(concat!(env!("OUT_DIR"), "/link_app.S")));
