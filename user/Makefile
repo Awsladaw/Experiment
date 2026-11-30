@@ -10,7 +10,7 @@ BINS := $(addsuffix .bin,$(ELFS))
 .PHONY: build elf binary
 
 elf:
->cargo build --release
+>python3 build.py
 
 binary: elf
 >set -e; for app in $(ELFS); do rust-objcopy --binary-architecture=riscv64 $$app --strip-all -O binary $$app.bin; done
