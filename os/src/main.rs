@@ -6,6 +6,7 @@ mod console;
 mod lang_items;
 mod sbi;
 mod batch;
+mod loader;
 mod trap;
 
 use core::arch::global_asm;
@@ -41,8 +42,8 @@ fn clear_bss() {
 pub extern "C" fn rust_main() -> ! {
     clear_bss();
     trap::init();
-    batch::init();
-    batch::run_next_app();
+    loader::load_apps();
+    sbi::shutdown();
 }
 
 global_asm!(include_str!(concat!(env!("OUT_DIR"), "/link_app.S")));
