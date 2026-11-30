@@ -16,3 +16,11 @@ impl TaskContext {
         }
     }
 }
+
+core::arch::global_asm!(include_str!("switch.S"));
+
+const _: () = assert!(core::mem::size_of::<TaskContext>() == 112);
+
+unsafe extern "C" {
+    pub fn __switch(current_sp: *mut usize, next_sp: usize);
+}
