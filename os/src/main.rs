@@ -5,7 +5,6 @@
 mod console;
 mod lang_items;
 mod sbi;
-mod batch;
 mod loader;
 mod task;
 mod trap;
@@ -44,10 +43,7 @@ pub extern "C" fn rust_main() -> ! {
     clear_bss();
     trap::init();
     let count = loader::load_apps();
-    for id in 0..count {
-        loader::init_app_context(id);
-    }
-    sbi::shutdown();
+    task::run(count);
 }
 
 global_asm!(include_str!(concat!(env!("OUT_DIR"), "/link_app.S")));

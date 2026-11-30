@@ -35,7 +35,6 @@ __alltraps:
     call trap_handler
 
 __restore:
-    mv sp, a0
 
     ld t0, 256(sp)
     csrw sstatus, t0

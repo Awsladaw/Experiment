@@ -2,7 +2,7 @@ mod context;
 
 use core::arch::{asm, global_asm};
 
-use crate::batch::{run_next_app, user_buffer_valid};
+use crate::{loader, task};
 
 pub use context::TrapContext;
 
@@ -14,9 +14,7 @@ unsafe extern "C" {
 
 pub fn init() {
     let entry = __alltraps as *const () as usize;
-    unsafe {
-        asm!("csrw stvec, {}", in(reg) entry);
-    }
+    unsafe { asm!("csrw stvec, {}", in(reg) entry); }
     println!("[kernel] Trap entry set to {:#x}", entry);
 }
 
@@ -24,7 +22,7 @@ fn syscall(id: usize, args: [usize; 3]) -> isize {
     match id {
         64 => {
             let [fd, addr, len] = args;
-            if fd != 1 || !user_buffer_valid(addr, len) {
+            if fd != 1 || !loader::user_buffer_valid(task::current_id(), addr, len) {
                 return -1;
             }
             let bytes = unsafe { core::slice::from_raw_parts(addr as *const u8, len) };
@@ -36,19 +34,20 @@ fn syscall(id: usize, args: [usize; 3]) -> isize {
         }
         93 => {
             println!("[kernel] Application exited with code {}", args[0] as i32);
-            run_next_app();
+            task::exit_current();
         }
+        124 => task::yield_current(),
         _ => -1,
     }
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn trap_handler(context: *mut TrapContext) -> *mut TrapContext {
+extern "C" fn trap_handler(context: *mut TrapContext) {
     let cause: usize;
-    let fault_addr: usize;
+    let value: usize;
     unsafe {
         asm!("csrr {}, scause", out(reg) cause);
-        asm!("csrr {}, stval", out(reg) fault_addr);
+        asm!("csrr {}, stval", out(reg) value);
     }
 
     match cause {
@@ -57,16 +56,10 @@ extern "C" fn trap_handler(context: *mut TrapContext) -> *mut TrapContext {
             cx.sepc += 4;
             cx.x[10] = syscall(cx.x[17], [cx.x[10], cx.x[11], cx.x[12]]) as usize;
         }
-        2 => {
-            println!("[kernel] IllegalInstruction in application");
-            run_next_app();
+        2 | 7 | 15 => {
+            println!("[kernel] Task fault: cause {:#x}, stval {:#x}", cause, value);
+            task::exit_current();
         }
-        7 | 15 => {
-            println!("[kernel] Store fault in application at {:#x}", fault_addr);
-            run_next_app();
-        }
-        _ => panic!("Unsupported trap {:#x}, stval = {:#x}", cause, fault_addr),
+        _ => panic!("Unsupported trap {:#x}, stval = {:#x}", cause, value),
     }
-
-    context
 }

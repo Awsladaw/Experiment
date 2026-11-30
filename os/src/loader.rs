@@ -2,7 +2,7 @@ use core::{arch::asm, ptr};
 
 const APP_BASE: usize = 0x80400000;
 const APP_SLOT_SIZE: usize = 0x20000;
-const MAX_APP_NUM: usize = 4;
+pub const MAX_APP_NUM: usize = 4;
 
 unsafe extern "C" {
     static _num_app: usize;
@@ -69,4 +69,15 @@ pub fn init_app_context(id: usize) -> usize {
         id, user_top, task_addr
     );
     task_addr
+}
+
+pub fn user_buffer_valid(id: usize, addr: usize, len: usize) -> bool {
+    let Some(end) = addr.checked_add(len) else {
+        return false;
+    };
+    let base = app_base(id);
+    let stack_base = (&raw const USER_STACKS as usize) + id * STACK_SIZE;
+
+    (addr >= base && end <= base + APP_SLOT_SIZE)
+        || (addr >= stack_base && end <= stack_base + STACK_SIZE)
 }
