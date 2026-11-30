@@ -12,7 +12,7 @@ pub fn app_base(id: usize) -> usize {
     APP_BASE + id * APP_SLOT_SIZE
 }
 
-pub fn load_apps() {
+pub fn load_apps() -> usize {
     let table = &raw const _num_app;
     let count = unsafe { table.read() };
     assert!((1..=MAX_APP_NUM).contains(&count), "Invalid app count");
@@ -34,4 +34,39 @@ pub fn load_apps() {
     }
 
     unsafe { asm!("fence.i"); }
+    count
+}
+
+use crate::{task::TaskContext, trap::TrapContext};
+
+const STACK_SIZE: usize = 4096 * 2;
+
+#[repr(C, align(4096))]
+#[derive(Clone, Copy)]
+struct Stack([u8; STACK_SIZE]);
+
+static mut KERNEL_STACKS: [Stack; MAX_APP_NUM] =
+    [Stack([0; STACK_SIZE]); MAX_APP_NUM];
+static mut USER_STACKS: [Stack; MAX_APP_NUM] =
+    [Stack([0; STACK_SIZE]); MAX_APP_NUM];
+
+pub fn init_app_context(id: usize) -> usize {
+    assert!(id < MAX_APP_NUM);
+
+    let user_top = (&raw mut USER_STACKS as usize) + (id + 1) * STACK_SIZE;
+    let kernel_top = (&raw mut KERNEL_STACKS as usize) + (id + 1) * STACK_SIZE;
+    let trap_addr = kernel_top - core::mem::size_of::<TrapContext>();
+    let task_addr = trap_addr - core::mem::size_of::<TaskContext>();
+
+    unsafe {
+        (trap_addr as *mut TrapContext)
+            .write(TrapContext::app_init_context(app_base(id), user_top));
+        (task_addr as *mut TaskContext).write(TaskContext::first_run());
+    }
+
+    println!(
+        "[kernel] app_{} user stack top = {:#x}, task context = {:#x}",
+        id, user_top, task_addr
+    );
+    task_addr
 }

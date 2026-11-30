@@ -7,6 +7,7 @@ mod lang_items;
 mod sbi;
 mod batch;
 mod loader;
+mod task;
 mod trap;
 
 use core::arch::global_asm;
@@ -42,7 +43,10 @@ fn clear_bss() {
 pub extern "C" fn rust_main() -> ! {
     clear_bss();
     trap::init();
-    loader::load_apps();
+    let count = loader::load_apps();
+    for id in 0..count {
+        loader::init_app_context(id);
+    }
     sbi::shutdown();
 }
 
