@@ -2,7 +2,20 @@ mod context;
 
 use core::arch::{asm, global_asm};
 
-use crate::{loader, task};
+use crate::{loader, task, timer};
+use core::sync::atomic::{AtomicUsize, Ordering};
+
+const SUPERVISOR_TIMER: usize = (1usize << (usize::BITS - 1)) | 5;
+static TIMER_SEEN: AtomicUsize = AtomicUsize::new(0);
+
+pub fn enable_timer_interrupt() {
+    unsafe {
+        // Keep interrupts disabled in kernel mode during startup.
+        asm!("csrci sstatus, 8");
+        // Enable supervisor timer interrupts.
+        asm!("csrs sie, {}", in(reg) (1usize << 5));
+    }
+}
 
 pub use context::TrapContext;
 
@@ -52,6 +65,15 @@ extern "C" fn trap_handler(context: *mut TrapContext) {
     }
 
     match cause {
+        SUPERVISOR_TIMER => {
+            timer::set_next_trigger();
+            let id = task::current_id();
+            let bit = 1usize << id;
+            if TIMER_SEEN.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
+                println!("[kernel] Timer interrupt on app_{}", id);
+            }
+            task::yield_current();
+        }
         8 => {
             let cx = unsafe { &mut *context };
             cx.sepc += 4;

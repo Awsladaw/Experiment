@@ -44,6 +44,8 @@ pub extern "C" fn rust_main() -> ! {
     clear_bss();
     trap::init();
     let count = loader::load_apps();
+    trap::enable_timer_interrupt();
+    timer::set_next_trigger();
     task::run(count);
 }
 
