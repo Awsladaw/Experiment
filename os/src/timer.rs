@@ -2,7 +2,7 @@ use core::arch::asm;
 
 use crate::sbi::set_timer;
 
-const CLOCK_FREQ: usize = 12_500_000;
+const CLOCK_FREQ: usize = 10_000_000;
 const TICKS_PER_SEC: usize = 100;
 
 fn get_time() -> usize {
