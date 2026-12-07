@@ -8,6 +8,7 @@ mod sbi;
 mod loader;
 mod task;
 mod trap;
+mod timer;
 
 use core::arch::global_asm;
 

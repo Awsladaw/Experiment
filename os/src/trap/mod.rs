@@ -37,6 +37,7 @@ fn syscall(id: usize, args: [usize; 3]) -> isize {
             task::exit_current();
         }
         124 => task::yield_current(),
+        169 => crate::timer::get_time_ms() as isize,
         _ => -1,
     }
 }
