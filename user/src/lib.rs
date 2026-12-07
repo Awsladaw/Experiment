@@ -47,3 +47,7 @@ fn main() -> i32 {
 pub fn yield_() -> isize {
     syscall::sys_yield()
 }
+
+pub fn get_time() -> isize {
+    syscall::sys_get_time()
+}
