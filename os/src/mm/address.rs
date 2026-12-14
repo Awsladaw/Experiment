@@ -148,3 +148,34 @@ pub fn address_test() {
 
     println!("address_test passed!");
 }
+
+impl PhysPageNum {
+    pub unsafe fn get_pte_array(
+        &self,
+    ) -> &'static mut [super::PageTableEntry] {
+        let pa: PhysAddr = (*self).into();
+        unsafe {
+            core::slice::from_raw_parts_mut(
+                pa.0 as *mut super::PageTableEntry,
+                512,
+            )
+        }
+    }
+
+    pub unsafe fn get_bytes_array(&self) -> &'static mut [u8] {
+        let pa: PhysAddr = (*self).into();
+        unsafe {
+            core::slice::from_raw_parts_mut(
+                pa.0 as *mut u8,
+                PAGE_SIZE,
+            )
+        }
+    }
+
+    pub unsafe fn get_mut<T>(&self) -> &'static mut T {
+        let pa: PhysAddr = (*self).into();
+        unsafe {
+            &mut *(pa.0 as *mut T)
+        }
+    }
+}

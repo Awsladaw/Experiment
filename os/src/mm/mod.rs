@@ -2,7 +2,7 @@ mod frame_allocator;
 pub use frame_allocator::{FrameTracker, frame_alloc};
 pub use address::{PhysAddr, PhysPageNum, VirtAddr, VirtPageNum};
 mod page_table;
-pub use page_table::{PageTableEntry, PTEFlags};
+pub use page_table::{PageTable, PageTableEntry, PTEFlags};
 pub mod address;
 mod heap_allocator;
 
@@ -13,4 +13,5 @@ pub fn init() {
     page_table::page_table_entry_test();
     frame_allocator::init_frame_allocator();
     frame_allocator::frame_allocator_test();
+    page_table::page_table_test();
 }
