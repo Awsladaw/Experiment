@@ -557,3 +557,79 @@ pub fn app_space_test() {
     println!("Same entry VA, different physical frames!");
     println!("app_space_test passed!");
 }
+
+use core::arch::asm;
+use crate::sync::UPSafeCell;
+use lazy_static::lazy_static;
+
+lazy_static! {
+    pub static ref KERNEL_SPACE: UPSafeCell<MemorySet> =
+        unsafe { UPSafeCell::new(MemorySet::new_kernel()) };
+}
+
+impl MemorySet {
+    fn activate(&self) {
+        let token = self.token();
+        unsafe {
+            asm!(
+                "csrw satp, {token}",
+                "sfence.vma zero, zero",
+                token = in(reg) token,
+                options(nostack),
+            );
+        }
+    }
+}
+
+pub fn activate_kernel_paging() {
+    const TEST_VA: usize = 0x4000_0000;
+    const TEST_VALUE: usize = 0x1234_5678_9abc_def0;
+
+    let mut kernel = KERNEL_SPACE.exclusive_access();
+    let va = VirtAddr::from(TEST_VA);
+    assert!(kernel.translate(va.floor()).is_none());
+
+    // 为测试地址分配一帧，并把已知值写到页首。
+    kernel.push(
+        MapArea::new(
+            va,
+            VirtAddr::from(TEST_VA + PAGE_SIZE),
+            MapType::Framed,
+            MapPermission::R,
+        ),
+        Some(&TEST_VALUE.to_ne_bytes()),
+    );
+
+    let pa = kernel.page_table.translate_va(va).unwrap();
+    assert_ne!(pa.0, TEST_VA);
+
+    println!("--- Sv39 Hardware Paging Test ---");
+    println!("Test mapping: VA {:#x} -> PA {:#x}", TEST_VA, pa.0);
+
+    kernel.activate();
+
+    let satp: usize;
+    let actual: usize;
+    unsafe {
+        asm!("csrr {value}, satp", value = out(reg) satp, options(nostack));
+        asm!(
+            "ld {value}, 0({address})",
+            value = out(reg) actual,
+            address = in(reg) TEST_VA,
+            options(nostack, readonly),
+        );
+    }
+
+    assert_eq!(satp, kernel.token());
+    assert_eq!(satp >> 60, 8);
+    assert_eq!(actual, TEST_VALUE);
+
+    println!("satp = {:#x}, mode = {}", satp, satp >> 60);
+    println!("Read through virtual address: {:#x}", actual);
+
+    kernel.remove_area(va.floor());
+    unsafe { asm!("sfence.vma zero, zero", options(nostack)) }
+    assert!(kernel.translate(va.floor()).is_none());
+
+    println!("kernel_paging_test passed!");
+}

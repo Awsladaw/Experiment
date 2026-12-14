@@ -53,7 +53,7 @@ pub extern "C" fn rust_main() -> ! {
 
     mm::init();
 
-    println!("[kernel] Heap initialization completed!");
+    println!("[kernel] Memory initialization completed!");
 
     sbi::shutdown();
 }

@@ -19,4 +19,5 @@ pub fn init() {
     memory_set::memory_set_test();
     memory_set::kernel_space_test();
     memory_set::app_space_test();
+    memory_set::activate_kernel_paging();
 }
