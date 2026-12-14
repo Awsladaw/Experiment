@@ -1,5 +1,8 @@
 #![no_std]
 #![no_main]
+#![feature(alloc_error_handler)]
+
+extern crate alloc;
 
 #[macro_use]
 mod console;
@@ -9,6 +12,8 @@ mod loader;
 mod task;
 mod trap;
 mod timer;
+mod config;
+mod mm;
 
 use core::arch::global_asm;
 
@@ -42,11 +47,14 @@ fn clear_bss() {
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_main() -> ! {
     clear_bss();
-    trap::init();
-    let count = loader::load_apps();
-    trap::enable_timer_interrupt();
-    timer::set_next_trigger();
-    task::run(count);
+
+    println!("[kernel] Hello, world!");
+
+    mm::init();
+
+    println!("[kernel] Heap initialization completed!");
+
+    sbi::shutdown();
 }
 
 global_asm!(include_str!(concat!(env!("OUT_DIR"), "/link_app.S")));
