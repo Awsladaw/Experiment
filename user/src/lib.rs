@@ -14,26 +14,11 @@ pub fn exit(exit_code: i32) -> isize {
     syscall::sys_exit(exit_code)
 }
 
-fn clear_bss() {
-    unsafe extern "C" {
-        static mut start_bss: u8;
-        static mut end_bss: u8;
-    }
 
-    let start = core::ptr::addr_of_mut!(start_bss) as usize;
-    let end = core::ptr::addr_of_mut!(end_bss) as usize;
-
-    for addr in start..end {
-        unsafe {
-            (addr as *mut u8).write_volatile(0);
-        }
-    }
-}
 
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".text.entry")]
 pub extern "C" fn _start() -> ! {
-    clear_bss();
     exit(main());
     panic!("unreachable after sys_exit!");
 }
