@@ -272,3 +272,177 @@ pub fn memory_set_test() {
     println!("Memory area unmapped successfully!");
     println!("memory_set_test passed!");
 }
+
+use crate::config::{MEMORY_END, TRAMPOLINE};
+use super::PhysAddr;
+
+unsafe extern "C" {
+    fn stext();
+    fn etext();
+    fn srodata();
+    fn erodata();
+    fn sdata();
+    fn edata();
+    fn sbss_with_stack();
+    fn ebss();
+    fn ekernel();
+    fn strampoline();
+    fn etrampoline();
+}
+
+impl MemorySet {
+    fn map_trampoline(&mut self) {
+        let start = strampoline as *const () as usize;
+        let end = etrampoline as *const () as usize;
+
+        assert_eq!(start % PAGE_SIZE, 0);
+        assert!(end > start && end - start <= PAGE_SIZE);
+
+        self.page_table.map(
+            VirtAddr::from(TRAMPOLINE).floor(),
+            PhysAddr::from(start).floor(),
+            PTEFlags::R | PTEFlags::X,
+        );
+    }
+
+    pub fn new_kernel() -> Self {
+        let mut memory_set = Self::new_bare();
+
+        println!("--- Kernel Address Space ---");
+
+        memory_set.map_trampoline();
+
+        println!("Trampoline mapped successfully!");
+
+        let sections = [
+            (
+                ".text",
+                stext as *const () as usize,
+                etext as *const () as usize,
+                MapPermission::R | MapPermission::X,
+            ),
+            (
+                ".rodata",
+                srodata as *const () as usize,
+                erodata as *const () as usize,
+                MapPermission::R,
+            ),
+            (
+                ".data",
+                sdata as *const () as usize,
+                edata as *const () as usize,
+                MapPermission::R | MapPermission::W,
+            ),
+            (
+                ".bss",
+                sbss_with_stack as *const () as usize,
+                ebss as *const () as usize,
+                MapPermission::R | MapPermission::W,
+            ),
+            (
+                "Physical memory",
+                ekernel as *const () as usize,
+                MEMORY_END,
+                MapPermission::R | MapPermission::W,
+            ),
+        ];
+
+        for (name, start, end, permission) in sections {
+            println!(
+                "{} [{:#x}, {:#x}) {:?}",
+                name, start, end, permission
+            );
+
+            if start == end {
+                continue;
+            }
+
+            memory_set.push(
+                MapArea::new(
+                    VirtAddr::from(start),
+                    VirtAddr::from(end),
+                    MapType::Identical,
+                    permission,
+                ),
+                None,
+            );
+        }
+
+        println!("Kernel address space created!");
+
+        memory_set
+    }
+}
+
+pub fn kernel_space_test() {
+    let kernel = MemorySet::new_kernel();
+
+    println!("--- Kernel Permission Test ---");
+
+    let sections = [
+        (
+            ".text",
+            stext as *const () as usize,
+            etext as *const () as usize,
+            true, false, true,
+        ),
+        (
+            ".rodata",
+            srodata as *const () as usize,
+            erodata as *const () as usize,
+            true, false, false,
+        ),
+        (
+            ".data",
+            sdata as *const () as usize,
+            edata as *const () as usize,
+            true, true, false,
+        ),
+        (
+            ".bss",
+            sbss_with_stack as *const () as usize,
+            ebss as *const () as usize,
+            true, true, false,
+        ),
+    ];
+
+    for (name, start, end, r, w, x) in sections {
+        if start == end {
+            continue;
+        }
+
+        for addr in (start..end).step_by(PAGE_SIZE) {
+            let vpn = VirtAddr::from(addr).floor();
+            let pte = kernel.translate(vpn).unwrap();
+
+            assert_eq!(pte.ppn().0, vpn.0);
+            assert_eq!(pte.readable(), r);
+            assert_eq!(pte.writable(), w);
+            assert_eq!(pte.executable(), x);
+            assert!(!pte.flags().contains(PTEFlags::U));
+        }
+
+        println!(
+            "{} R={} W={} X={} passed!",
+            name, r, w, x
+        );
+    }
+
+    let trampoline = kernel.translate(
+        VirtAddr::from(TRAMPOLINE).floor()
+    ).unwrap();
+
+    assert!(trampoline.executable());
+    assert!(trampoline.readable());
+    assert!(!trampoline.writable());
+
+    assert_eq!(
+        trampoline.ppn(),
+        PhysAddr::from(
+            strampoline as *const () as usize
+        ).floor()
+    );
+
+    println!("Trampoline permission test passed!");
+    println!("kernel_space_test passed!");
+}

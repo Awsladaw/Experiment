@@ -17,4 +17,5 @@ pub fn init() {
     frame_allocator::frame_allocator_test();
     page_table::page_table_test();
     memory_set::memory_set_test();
+    memory_set::kernel_space_test();
 }

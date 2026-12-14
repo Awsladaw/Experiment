@@ -1,4 +1,4 @@
-    .section .text
+    .section .text.trampoline
     .balign 4
     .globl __alltraps
     .globl __restore
