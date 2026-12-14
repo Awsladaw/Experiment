@@ -86,3 +86,127 @@ extern "C" fn trap_handler(context: *mut TrapContext) {
         _ => panic!("Unsupported trap {:#x}, stval = {:#x}", cause, value),
     }
 }
+
+use crate::config::{PAGE_SIZE, TRAMPOLINE, TRAP_CONTEXT};
+use crate::mm::{KERNEL_SPACE, MapArea, MapPermission, MapType, MemorySet, VirtAddr};
+use context::PagedTrapContext;
+
+const TEST_USER_ENTRY: usize = 0x10000;
+const TEST_USER_STACK_TOP: usize = 0x12000;
+
+unsafe extern "C" {
+    fn strampoline();
+    fn __paged_alltraps();
+    fn __paged_restore();
+}
+
+#[repr(align(16))]
+struct PagedTestStack([u8; PAGE_SIZE * 2]);
+
+static mut PAGED_TEST_STACK: PagedTestStack =
+    PagedTestStack([0; PAGE_SIZE * 2]);
+
+fn trampoline_va(symbol: unsafe extern "C" fn()) -> usize {
+    let offset = symbol as usize - strampoline as *const () as usize;
+    assert!(offset < PAGE_SIZE);
+    TRAMPOLINE + offset
+}
+
+extern "C" fn paged_kernel_trap() -> ! {
+    panic!("Unexpected trap in kernel during trampoline test");
+}
+
+extern "C" fn paged_test_handler() -> ! {
+    let cause: usize;
+    let pc: usize;
+    let satp: usize;
+
+    unsafe {
+        asm!(
+            "csrw stvec, {vector}",
+            vector = in(reg) paged_kernel_trap as *const () as usize,
+        );
+        asm!("csrr {}, scause", out(reg) cause);
+        asm!("csrr {}, sepc", out(reg) pc);
+        asm!("csrr {}, satp", out(reg) satp);
+    }
+
+    assert_eq!(cause, 8);
+    assert_eq!(pc, TEST_USER_ENTRY);
+    assert_eq!(satp, KERNEL_SPACE.exclusive_access().token());
+
+    println!("[kernel] User ecall received: scause={}, sepc={:#x}", cause, pc);
+    println!("[kernel] Kernel page table restored: satp={:#x}", satp);
+    println!("trampoline_test passed!");
+    crate::sbi::shutdown();
+}
+
+pub fn run_trampoline_test() -> ! {
+    let mut user = MemorySet::new_bare();
+    user.map_trampoline();
+
+    // A single RV64 ecall instruction.
+    let code = 0x0000_0073u32.to_le_bytes();
+    user.push(
+        MapArea::new(
+            TEST_USER_ENTRY.into(),
+            (TEST_USER_ENTRY + PAGE_SIZE).into(),
+            MapType::Framed,
+            MapPermission::R | MapPermission::X | MapPermission::U,
+        ),
+        Some(&code),
+    );
+    user.insert_framed_area(
+        (TEST_USER_STACK_TOP - PAGE_SIZE).into(),
+        TEST_USER_STACK_TOP.into(),
+        MapPermission::R | MapPermission::W | MapPermission::U,
+    );
+    user.insert_framed_area(
+        TRAP_CONTEXT.into(),
+        TRAMPOLINE.into(),
+        MapPermission::R | MapPermission::W,
+    );
+
+    let kernel_satp = KERNEL_SPACE.exclusive_access().token();
+    let kernel_sp =
+        (&raw mut PAGED_TEST_STACK as usize) + core::mem::size_of::<PagedTestStack>();
+    let mut saved = TrapContext::app_init_context(TEST_USER_ENTRY, TEST_USER_STACK_TOP);
+    // Disable supervisor interrupts for this isolated test.
+    saved.sstatus &= !((1 << 1) | (1 << 5));
+
+    let context_ppn = user
+        .translate(VirtAddr::from(TRAP_CONTEXT).floor())
+        .unwrap()
+        .ppn();
+    unsafe {
+        *context_ppn.get_mut::<PagedTrapContext>() = PagedTrapContext {
+            user: saved,
+            kernel_satp,
+            kernel_sp,
+            handler: paged_test_handler as *const () as usize,
+        };
+    }
+
+    let user_satp = user.token();
+    let vector = trampoline_va(__paged_alltraps);
+    let restore = trampoline_va(__paged_restore);
+
+    println!("--- Trampoline Test ---");
+    println!("[kernel] Entering user mode: entry={:#x}, satp={:#x}",
+        TEST_USER_ENTRY, user_satp);
+
+    // Keep the test address space alive until the test handler shuts down.
+    core::mem::forget(user);
+    unsafe {
+        asm!(
+            "fence.i",
+            "csrw stvec, {vector}",
+            "jr {restore}",
+            vector = in(reg) vector,
+            restore = in(reg) restore,
+            in("a0") TRAP_CONTEXT,
+            in("a1") user_satp,
+            options(noreturn),
+        );
+    }
+}

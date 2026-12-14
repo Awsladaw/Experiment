@@ -291,7 +291,7 @@ unsafe extern "C" {
 }
 
 impl MemorySet {
-    fn map_trampoline(&mut self) {
+    pub(crate) fn map_trampoline(&mut self) {
         let start = strampoline as *const () as usize;
         let end = etrampoline as *const () as usize;
 

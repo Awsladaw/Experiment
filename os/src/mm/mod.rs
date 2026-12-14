@@ -1,4 +1,5 @@
 mod memory_set;
+pub(crate) use memory_set::KERNEL_SPACE;
 pub use memory_set::{MemorySet, MapArea, MapType, MapPermission};
 mod frame_allocator;
 pub use frame_allocator::{FrameTracker, frame_alloc};

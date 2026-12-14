@@ -23,3 +23,19 @@ impl TrapContext {
         Self { x, sstatus, sepc: entry }
     }
 }
+
+#[repr(C)]
+pub struct PagedTrapContext {
+    pub user: TrapContext,
+    pub kernel_satp: usize,
+    pub kernel_sp: usize,
+    pub handler: usize,
+}
+
+const _: () = {
+    assert!(core::mem::offset_of!(TrapContext, sstatus) == 256);
+    assert!(core::mem::offset_of!(TrapContext, sepc) == 264);
+    assert!(core::mem::offset_of!(PagedTrapContext, kernel_satp) == 272);
+    assert!(core::mem::offset_of!(PagedTrapContext, kernel_sp) == 280);
+    assert!(core::mem::offset_of!(PagedTrapContext, handler) == 288);
+};
