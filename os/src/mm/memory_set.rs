@@ -446,3 +446,114 @@ pub fn kernel_space_test() {
     println!("Trampoline permission test passed!");
     println!("kernel_space_test passed!");
 }
+
+impl MemorySet {
+    pub fn from_elf(elf_data: &[u8]) -> (Self, usize, usize) {
+        use crate::config::TRAP_CONTEXT;
+        use xmas_elf::{ElfFile, program::Type};
+
+        const USER_STACK_SIZE: usize = 2 * PAGE_SIZE;
+
+        let elf = ElfFile::new(elf_data).expect("Invalid user ELF");
+        let entry = elf.header.pt2.entry_point() as usize;
+        let mut space = Self::new_bare();
+        let mut image_end = 0;
+
+        space.map_trampoline();
+
+        for header in elf.program_iter() {
+            if header.get_type().expect("Invalid program header") != Type::Load
+                || header.mem_size() == 0
+            {
+                continue;
+            }
+
+            let start = header.virtual_addr() as usize;
+            let end = start.checked_add(header.mem_size() as usize).unwrap();
+            assert_eq!(start % PAGE_SIZE, 0, "Unaligned ELF segment");
+            assert!(header.file_size() <= header.mem_size());
+
+            let offset = header.offset() as usize;
+            let file_end = offset.checked_add(header.file_size() as usize).unwrap();
+            let data = elf_data.get(offset..file_end).expect("Invalid ELF segment range");
+
+            let flags = header.flags();
+            let mut permission = MapPermission::U;
+            if flags.is_read() {
+                permission |= MapPermission::R;
+            }
+            if flags.is_write() {
+                permission |= MapPermission::W;
+            }
+            if flags.is_execute() {
+                permission |= MapPermission::X;
+            }
+
+            space.push(
+                MapArea::new(start.into(), end.into(), MapType::Framed, permission),
+                Some(data),
+            );
+            image_end = image_end.max(end);
+        }
+
+        let entry_pte = space.translate(VirtAddr::from(entry).floor())
+            .expect("ELF entry is not mapped");
+        assert!(entry_pte.executable() && entry_pte.flags().contains(PTEFlags::U));
+
+        let stack_bottom = image_end.div_ceil(PAGE_SIZE) * PAGE_SIZE + PAGE_SIZE;
+        let stack_top = stack_bottom + USER_STACK_SIZE;
+        space.insert_framed_area(
+            stack_bottom.into(),
+            stack_top.into(),
+            MapPermission::R | MapPermission::W | MapPermission::U,
+        );
+
+        space.insert_framed_area(
+            TRAP_CONTEXT.into(),
+            TRAMPOLINE.into(),
+            MapPermission::R | MapPermission::W,
+        );
+
+        (space, stack_top, entry)
+    }
+}
+
+pub fn app_space_test() {
+    use crate::config::TRAP_CONTEXT;
+    use crate::loader::{get_app_data, get_num_app};
+
+    println!("--- App Address Space Test ---");
+    assert!(get_num_app() >= 2);
+
+    let (app0, sp0, entry0) = MemorySet::from_elf(get_app_data(0));
+    let (app1, sp1, entry1) = MemorySet::from_elf(get_app_data(1));
+
+    assert_eq!(entry0, 0);
+    assert_eq!(entry0, entry1);
+    assert_ne!(app0.token(), app1.token());
+
+    let mut entry_frames = [0; 2];
+    for (id, (space, sp, entry)) in [(app0, sp0, entry0), (app1, sp1, entry1)]
+        .iter()
+        .enumerate()
+    {
+        let pte = space.translate(VirtAddr::from(*entry).floor()).unwrap();
+        entry_frames[id] = pte.ppn().0;
+
+        let stack_pte = space.translate(VirtAddr::from(*sp - 1).floor()).unwrap();
+        assert!(stack_pte.writable() && stack_pte.flags().contains(PTEFlags::U));
+
+        let guard = VirtAddr::from(*sp - 3 * PAGE_SIZE).floor();
+        assert!(space.translate(guard).is_none());
+
+        let trap_pte = space.translate(VirtAddr::from(TRAP_CONTEXT).floor()).unwrap();
+        assert!(trap_pte.writable() && !trap_pte.flags().contains(PTEFlags::U));
+
+        println!("app_{} entry VA={:#x} -> PPN={:#x}", id, entry, pte.ppn().0);
+        println!("app_{} stack top={:#x}, guard and trap page checks passed", id, sp);
+    }
+
+    assert_ne!(entry_frames[0], entry_frames[1]);
+    println!("Same entry VA, different physical frames!");
+    println!("app_space_test passed!");
+}

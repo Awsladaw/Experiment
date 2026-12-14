@@ -18,4 +18,5 @@ pub fn init() {
     page_table::page_table_test();
     memory_set::memory_set_test();
     memory_set::kernel_space_test();
+    memory_set::app_space_test();
 }

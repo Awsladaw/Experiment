@@ -26,11 +26,11 @@ fn main() -> io::Result<()> {
     asm.push_str(".quad app_data_end\n");
 
     for (i, app) in apps.iter().enumerate() {
-        let bin = app_bin.join(app).with_extension("bin");
+        let bin = app_bin.join(app);
         println!("cargo:rerun-if-changed={}", bin.display());
         let bin = fs::canonicalize(bin)?;
         asm.push_str(&format!(
-            ".global app_{i}_start\napp_{i}_start:\n.incbin \"{}\"\n",
+            ".balign 8, 0\n.global app_{i}_start\napp_{i}_start:\n.incbin \"{}\"\n",
             bin.display()
         ));
     }

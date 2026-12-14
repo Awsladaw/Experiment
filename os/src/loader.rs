@@ -81,3 +81,20 @@ pub fn user_buffer_valid(id: usize, addr: usize, len: usize) -> bool {
     (addr >= base && end <= base + APP_SLOT_SIZE)
         || (addr >= stack_base && end <= stack_base + STACK_SIZE)
 }
+
+pub fn get_num_app() -> usize {
+    unsafe { (&raw const _num_app).read() }
+}
+
+pub fn get_app_data(id: usize) -> &'static [u8] {
+    let count = get_num_app();
+    assert!(id < count);
+
+    let table = &raw const _num_app;
+    unsafe {
+        let start = table.add(id + 1).read();
+        let end = table.add(id + 2).read();
+        let len = end.checked_sub(start).expect("Invalid ELF image range");
+        core::slice::from_raw_parts(start as *const u8, len)
+    }
+}
