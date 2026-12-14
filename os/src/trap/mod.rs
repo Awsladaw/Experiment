@@ -1,4 +1,6 @@
 mod context;
+mod elf_test;
+pub(crate) use elf_test::run_elf_test;
 
 use core::arch::{asm, global_asm};
 
