@@ -1,6 +1,6 @@
 mod context;
-mod elf_test;
-pub(crate) use elf_test::run_elf_test;
+mod paged_task;
+pub(crate) use paged_task::run_paged_tasks;
 
 use core::arch::{asm, global_asm};
 

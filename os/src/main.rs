@@ -55,7 +55,7 @@ pub extern "C" fn rust_main() -> ! {
 
     println!("[kernel] Memory initialization completed!");
 
-    trap::run_elf_test();
+    trap::run_paged_tasks();
 }
 
 global_asm!(include_str!(concat!(env!("OUT_DIR"), "/link_app.S")));
