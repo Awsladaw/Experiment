@@ -14,6 +14,7 @@ mod trap;
 mod timer;
 mod config;
 mod mm;
+mod sync;
 
 use core::arch::global_asm;
 
