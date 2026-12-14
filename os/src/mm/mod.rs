@@ -1,3 +1,5 @@
+mod memory_set;
+pub use memory_set::{MemorySet, MapArea, MapType, MapPermission};
 mod frame_allocator;
 pub use frame_allocator::{FrameTracker, frame_alloc};
 pub use address::{PhysAddr, PhysPageNum, VirtAddr, VirtPageNum};
@@ -14,4 +16,5 @@ pub fn init() {
     frame_allocator::init_frame_allocator();
     frame_allocator::frame_allocator_test();
     page_table::page_table_test();
+    memory_set::memory_set_test();
 }

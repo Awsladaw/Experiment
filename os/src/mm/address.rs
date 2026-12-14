@@ -179,3 +179,71 @@ impl PhysPageNum {
         }
     }
 }
+
+pub trait StepByOne {
+    fn step(&mut self);
+}
+
+impl StepByOne for VirtPageNum {
+    fn step(&mut self) {
+        self.0 += 1;
+    }
+}
+
+#[derive(Copy, Clone)]
+pub struct SimpleRange<T> {
+    l: T,
+    r: T,
+}
+
+impl<T: Copy + PartialOrd> SimpleRange<T> {
+    pub fn new(start: T, end: T) -> Self {
+        assert!(start <= end);
+        Self { l: start, r: end }
+    }
+
+    pub fn get_start(&self) -> T {
+        self.l
+    }
+
+    pub fn get_end(&self) -> T {
+        self.r
+    }
+}
+
+pub struct SimpleRangeIterator<T> {
+    current: T,
+    end: T,
+}
+
+impl<T: StepByOne + Copy + PartialOrd> Iterator
+    for SimpleRangeIterator<T>
+{
+    type Item = T;
+
+    fn next(&mut self) -> Option<T> {
+        if self.current >= self.end {
+            None
+        } else {
+            let result = self.current;
+            self.current.step();
+            Some(result)
+        }
+    }
+}
+
+impl<T: StepByOne + Copy + PartialOrd> IntoIterator
+    for SimpleRange<T>
+{
+    type Item = T;
+    type IntoIter = SimpleRangeIterator<T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        SimpleRangeIterator {
+            current: self.l,
+            end: self.r,
+        }
+    }
+}
+
+pub type VPNRange = SimpleRange<VirtPageNum>;
